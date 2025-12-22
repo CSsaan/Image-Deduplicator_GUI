@@ -246,7 +246,7 @@ class ImageDeduplicator:
                 if len(similar_group) > 1:  # 只有当组内有多于一个元素时才认为是相似组
                     similar_groups.append(similar_group)
                 continue
-
+            
             # Process in batches
             for j in range(0, len(remaining_indices), batch_size):
                 batch_indices = remaining_indices[j:j + batch_size]

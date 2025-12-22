@@ -14,12 +14,16 @@ def find_image_files(directory):
 def save_similar_groups(similar_groups, image_paths, output_file):
     """保存相似图片分组到文件"""
     try:
-        with open(output_file, 'w') as f:
+        with open(output_file, 'w', encoding='utf-8') as f:
             f.write(f"发现 {len(similar_groups)} 组相似图片:\n\n")
             for i, group in enumerate(similar_groups):
                 f.write(f"第 {i+1} 组 ({len(group)} 张):\n")
                 for idx in group:
-                    f.write(f"  {image_paths[idx]}\n")
+                    # 确保索引在有效范围内
+                    if idx < len(image_paths):
+                        f.write(f"  {image_paths[idx]}\n")
+                    else:
+                        f.write(f"  [无效索引: {idx}]\n")
                 f.write("\n")
         print(f"相似图片分组已保存到 '{output_file}'")
     except Exception as e:
@@ -113,7 +117,7 @@ def deduplicate_images(input_dir, threshold=0.95, output_file="test/unique_resul
         
         # 保存去重结果
         try:
-            with open(output_file, 'w') as f:
+            with open(output_file, 'w', encoding='utf-8') as f:
                 for path in unique_paths:
                     f.write(path + '\n')
             print(f"List of unique image paths saved to '{output_file}'")

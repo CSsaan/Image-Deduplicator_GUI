@@ -16,11 +16,9 @@
 - **📁 多线程处理**：并行提取图像特征，充分利用多核 CPU 资源。
 - **💾 特征缓存**：支持将图像特征保存到文件，避免重复计算，可在不同阈值下快速进行多次查询。
 - **🔍 自动验证**：自动检测图像文件的更改，确保特征与图像的一致性。
+- **📋 详细报告**：不仅输出去重后的图片列表，还能输出相似图片的分组信息。
+- **🖥️ 图形界面**：提供直观易用的图形用户界面，方便操作。
 - **易于使用**：提供简单的命令行接口，只需几行命令即可完成去重任务。
-
-实现一个PyQT6的图像去重工具 GUI，主要有两个输入，一个是图像文件夹路径，另一个是相似性的阈值：--input-dir test/data  --threshold 0.98
-还有一个运行按钮，当点击运行后，则会开始进行去重，并输出去重后的图片列表。
-同时在右侧有重复图像组的图像预览，可以切换组，同时可以查看每组每张图片预览，并有个按钮选择是否保留或删除该图片。
 
 ---
 
@@ -46,7 +44,7 @@
 
 1.  **克隆项目**
     ```bash
-    git clone [https://github.com/SeanWong17/Image-Deduplicator.git](https://github.com/SeanWong17/Image-Deduplicator.git)
+    git clone https://github.com/SeanWong17/Image-Deduplicator.git
     cd Image-Deduplicator
     ```
 
@@ -54,7 +52,7 @@
     建议在一个虚拟环境中安装。PyTorch 的安装请参考其[官方网站](https://pytorch.org/get-started/locally/)，根据您的 CUDA 版本选择合适的命令。
     ```bash
     # 安装 PyTorch (示例，请根据您的环境修改)
-    # pip3 install torch torchvision torchaudio --index-url [https://download.pytorch.org/whl/cu118](https://download.pytorch.org/whl/cu118)
+    # pip3 install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
 
     # 安装其他依赖
     pip install -r requirements.txt
@@ -141,4 +139,7 @@ features, valid_indices = deduplicator.extract_features(image_paths)
 valid_paths = [image_paths[i] for i in valid_indices]
 indices_to_keep = deduplicator.deduplicate_by_similarity(features, threshold=0.95)
 unique_image_paths = [valid_paths[i] for i in indices_to_keep]
+
+# 获取相似图片分组
+similar_groups = deduplicator.find_similar_groups(features, threshold=0.95)
 ```
