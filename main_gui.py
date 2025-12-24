@@ -11,7 +11,7 @@ from PyQt6.QtGui import QPixmap, QImage
 from deduplicator_api import deduplicate_images
 import shutil
 
-
+""" branch: dev_onnx """
 class Worker(QThread):
     """工作线程，用于在后台执行去重任务"""
     finished = pyqtSignal(list, list, str, str)  # similar_groups, unique_paths, input_dir, error_message
