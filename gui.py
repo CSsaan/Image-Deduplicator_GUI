@@ -113,7 +113,7 @@ class ImageDeduplicatorGUI(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("图像去重工具")
-        self.setGeometry(100, 100, 1200, 800)
+        self.setGeometry(100, 100, 900, 600)
         
         # 存储结果数据
         self.similar_groups = []
@@ -158,7 +158,7 @@ class ImageDeduplicatorGUI(QMainWindow):
         left_panel.addWidget(params_group)
         
         # 运行按钮
-        self.run_btn = QPushButton("开始去重")
+        self.run_btn = QPushButton("开始查找相似图像")
         self.run_btn.clicked.connect(self.start_deduplication)
         left_panel.addWidget(self.run_btn)
         
@@ -188,7 +188,7 @@ class ImageDeduplicatorGUI(QMainWindow):
         self.groups_list.currentRowChanged.connect(self.on_group_selected)
         groups_layout.addWidget(self.groups_list)
         groups_group.setLayout(groups_layout)
-        right_panel.addWidget(groups_group)
+        right_panel.addWidget(groups_group, 1)
         
         # 图片预览区域
         preview_group = QGroupBox("图片预览")
@@ -215,23 +215,42 @@ class ImageDeduplicatorGUI(QMainWindow):
         self.delete_btn = QPushButton("删除图片(&Delete)")
         self.delete_btn.clicked.connect(self.delete_current_image)
         self.delete_btn.setShortcut("Delete")
+        self.auto_dedup_btn = QPushButton("一键去重")
+        self.auto_dedup_btn.clicked.connect(self.auto_deduplicate)
+        # 设置按钮为黄色背景
+        self.auto_dedup_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #FFD700;  /* 金色 */
+                border: none;
+                padding: 8px;
+                font-weight: bold;
+            }
+            QPushButton:disabled {
+                background-color: #CCCCCC;  /* 禁用时的灰色 */
+            }
+            QPushButton:hover:!disabled {
+                background-color: #FFA500;  /* 悬停时的橙色 */
+            }
+        """)
+        left_panel.addWidget(self.auto_dedup_btn)
         # self.keep_btn = QPushButton("保留图片")
         # self.keep_btn.clicked.connect(self.keep_current_image)
         
         image_controls_layout.addWidget(self.prev_btn)
         image_controls_layout.addWidget(self.next_btn)
         image_controls_layout.addWidget(self.delete_btn)
+        image_controls_layout.addWidget(self.auto_dedup_btn)
         # image_controls_layout.addWidget(self.keep_btn)
         preview_layout.addLayout(image_controls_layout)
         
 
         
         preview_group.setLayout(preview_layout)
-        right_panel.addWidget(preview_group)
+        right_panel.addWidget(preview_group, 2)
         
         # 添加到主布局
         main_layout.addLayout(left_panel, 1)
-        main_layout.addLayout(right_panel, 3)
+        main_layout.addLayout(right_panel, 2)
         
         # 禁用部分控件直到有结果显示
         self.update_controls_state(False)
@@ -288,8 +307,8 @@ class ImageDeduplicatorGUI(QMainWindow):
         # 显示成功消息
         QMessageBox.information(
             self, 
-            "完成", 
-            f"去重完成！\n找到 {len(similar_groups)} 组相似图片\n保留 {len(unique_paths)} 张唯一图片"
+            "查找完成", 
+            f"找到 {len(similar_groups)} 组相似图片\n保留 {len(unique_paths)} 张唯一图片"
         )
         
     def update_results_display(self):
@@ -319,6 +338,7 @@ class ImageDeduplicatorGUI(QMainWindow):
         self.prev_btn.setEnabled(has_results)
         self.next_btn.setEnabled(has_results)
         self.delete_btn.setEnabled(has_results)
+        self.auto_dedup_btn.setEnabled(has_results)  # 一键去重按钮的状态控制
         # self.keep_btn.setEnabled(has_results)
         
     def on_group_selected(self, row):
@@ -392,6 +412,44 @@ class ImageDeduplicatorGUI(QMainWindow):
                 total = len(self.similar_groups[current_group])
                 self.update_image_info(current_index + 1, total)
                 
+    def auto_deduplicate(self):
+        """一键去重功能：自动删除所有组中的重复图片，每组只保留第一张"""
+        reply = QMessageBox.question(
+            self,
+            "确认一键去重",
+            f"确定要执行一键去重吗？\n此操作将删除所有组中的重复图片，每组只保留第一张。\n总共 {len(self.similar_groups)} 个组。",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+            
+        try:
+            deleted_count = 0
+            # 遍历所有组
+            for group_idx, group in enumerate(self.similar_groups):
+                # 从第二张图片开始删除（保留第一张）
+                while len(group) > 1:
+                    # 删除最后一张图片
+                    image_path = group[-1]
+                    os.remove(image_path)
+                    group.pop()  # 从组中移除
+                    deleted_count += 1
+                    
+            # 更新显示
+            current_row = self.groups_list.currentRow()
+            if current_row >= 0:
+                self.on_group_selected(current_row)
+                
+            QMessageBox.information(
+                self, 
+                "一键去重完成", 
+                f"一键去重完成！\n共删除 {deleted_count} 张重复图片。"
+            )
+            
+        except Exception as e:
+            QMessageBox.critical(self, "错误", f"一键去重过程中出现错误：{str(e)}")
+    
     def delete_current_image(self):
         """删除当前图片"""
         current_group_index = self.groups_list.currentRow()
