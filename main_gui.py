@@ -11,16 +11,17 @@ from PyQt6.QtGui import QPixmap, QImage
 from deduplicator_api import deduplicate_images
 import shutil
 
-""" branch: dev_onnx """
+
 class Worker(QThread):
     """工作线程，用于在后台执行去重任务"""
     finished = pyqtSignal(list, list, str, str)  # similar_groups, unique_paths, input_dir, error_message
     progress = pyqtSignal(str)  # 进度信息
 
-    def __init__(self, input_dir, threshold):
+    def __init__(self, input_dir, threshold, use_gpu=True):
         super().__init__()
         self.input_dir = input_dir
         self.threshold = threshold
+        self.use_gpu = use_gpu
 
     def run(self):
         try:
@@ -32,12 +33,17 @@ class Worker(QThread):
             unique_file = os.path.join(temp_dir, "unique_results.txt")
             groups_file = os.path.join(temp_dir, "similar_groups.txt")
             
+            # 确定ONNX模型路径
+            onnx_model_path = './weight/resnet50_features.onnx'
+            
             # 执行去重
             deduplicate_images(
                 input_dir=self.input_dir,
                 threshold=self.threshold,
                 output_file=unique_file,
-                similar_groups_file=groups_file
+                similar_groups_file=groups_file,
+                use_gpu=self.use_gpu,
+                onnx_model_path=onnx_model_path
             )
             
             # 读取结果
@@ -154,6 +160,12 @@ class ImageDeduplicatorGUI(QMainWindow):
         self.threshold_spinbox.setSingleStep(0.01)
         self.threshold_spinbox.setValue(0.98)
         params_layout.addWidget(self.threshold_spinbox)
+        
+        # ONNX和GPU选项
+        self.use_gpu_checkbox = QCheckBox("使用GPU加速")
+        self.use_gpu_checkbox.setChecked(True)  # 默认勾选使用GPU
+        params_layout.addWidget(self.use_gpu_checkbox)
+        
         params_group.setLayout(params_layout)
         left_panel.addWidget(params_group)
         
@@ -271,13 +283,16 @@ class ImageDeduplicatorGUI(QMainWindow):
             
         threshold = self.threshold_spinbox.value()
         
+        # 获取ONNX和GPU选项
+        use_gpu = self.use_gpu_checkbox.isChecked()
+        
         # 禁用控件并显示进度条
         self.run_btn.setEnabled(False)
         self.progress_bar.setVisible(True)
         self.progress_bar.setRange(0, 0)  # 设置为不确定模式
         
         # 启动工作线程
-        self.worker = Worker(input_dir, threshold)
+        self.worker = Worker(input_dir, threshold, use_gpu)
         self.worker.finished.connect(self.on_deduplication_finished)
         self.worker.progress.connect(self.on_progress_updated)
         self.worker.start()

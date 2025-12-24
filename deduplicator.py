@@ -7,68 +7,69 @@ from concurrent.futures import ThreadPoolExecutor
 from tqdm import tqdm
 import pickle
 import hashlib
+import onnxruntime as ort
 
-class ImageDeduplicator:
-    def __init__(self, model_name='resnet50', num_threads=8, gpu_id=0):
+class ONNXImageDeduplicator:
+    def __init__(self, model_name='resnet50', num_threads=8, use_gpu=False, onnx_model_path=None):
         """
         初始化去重器
         :param model_name: 使用的预训练模型名称（目前仅支持 resnet50）
         :param num_threads: 多线程的线程数
         :param gpu_id: 指定使用的 GPU ID。如果设置为 -1，则使用 CPU。
+        :param use_gpu: 是否使用GPU进行推理
+        :param onnx_model_path: ONNX模型路径
         """
-        self.device = self._set_device(gpu_id)
-        self.model = self._load_model(model_name).to(self.device).eval()
+        self.use_gpu = use_gpu
+        self.onnx_model_path = onnx_model_path
         self.num_threads = num_threads
+        if True:
+            # 配置ONNX Runtime的执行提供者
+            providers = []
+            
+            if self.use_gpu:
+                # 检查是否有可用的GPU
+                available_providers = ort.get_available_providers()
+                print(f"可用的ONNX Runtime执行提供者: {available_providers}")
+                
+                # 优先使用CUDA Execution Provider，如果不可用则尝试其他GPU提供者
+                if 'CUDAExecutionProvider' in available_providers:
+                    providers = ['CUDAExecutionProvider', 'CPUExecutionProvider']
+                    print("使用CUDA GPU进行ONNX推理")
+                elif 'TensorrtExecutionProvider' in available_providers:
+                    providers = ['TensorrtExecutionProvider', 'CPUExecutionProvider']
+                    print("使用TensorRT进行ONNX推理")
+                else:
+                    providers = ['CPUExecutionProvider']
+                    print("GPU不可用，回退到CPU进行ONNX推理")
+            else:
+                providers = ['CPUExecutionProvider']
+                print("使用CPU进行ONNX推理")
+            
+            # 创建ONNX运行时会话
+            self.session = ort.InferenceSession(onnx_model_path, providers=providers)
+            
+            # 定义图像预处理变换
         self.transform = transforms.Compose([
             transforms.Resize((224, 224)),
             transforms.ToTensor(),
             transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
         ])
 
-    def _set_device(self, gpu_id):
-        """设置设备（GPU 或 CPU）"""
-        if gpu_id == -1 or not torch.cuda.is_available():
-            print("Using CPU for computation.")
-            return torch.device("cpu")
-        
-        try:
-            # 尝试检查设备能力
-            device = torch.device(f"cuda:{gpu_id}")
-            # 简单测试是否能在此设备上运行
-            test_tensor = torch.zeros(1).to(device)
-            print(f"Using GPU: {test_tensor} {gpu_id}")
-            return device
-        except Exception as e:
-            print(f">>>>>> Failed to use GPU {gpu_id}: {e}")
-            print(">>>>>> Falling back to CPU for computation.")
-            return torch.device("cpu")
-
-    # def _load_model(self, model_name):
-    #     """加载预训练模型，并移除分类层"""
-    #     if model_name != 'resnet50':
-    #         raise ValueError(f"Unsupported model: {model_name}")
-    #     from torchvision.models import ResNet50_Weights
-    #     weights = ResNet50_Weights.DEFAULT
-    #     model = models.resnet50(weights=weights)
-    #     return torch.nn.Sequential(*list(model.children())[:-1])
-    def _load_model(self, model_name):
-        """加载预训练模型，并移除分类层"""
-        if model_name != 'resnet50':
-            raise ValueError(f"Unsupported model: {model_name}")
-        
-        # 如果已有本地权重文件
-        model = models.resnet50()
-        model.load_state_dict(torch.load('./weight/resnet50-11ad3fa6.pth'))
-        return torch.nn.Sequential(*list(model.children())[:-1])
-
     def _extract_feature(self, image_path):
         """提取单张图像的特征向量"""
         try:
+            # 使用ONNX模型提取特征
             image = Image.open(image_path).convert('RGB')
-            image_tensor = self.transform(image).unsqueeze(0).to(self.device)
-            with torch.no_grad():
-                feature_vector = self.model(image_tensor).squeeze().cpu().numpy()
-                return feature_vector
+            # 预处理图像
+            image_tensor = self.transform(image).unsqueeze(0).numpy()  # 添加batch维度并转换为numpy
+            # 获取ONNX模型的输入名称
+            input_name = self.session.get_inputs()[0].name
+            # 运行推理
+            outputs = self.session.run(None, {input_name: image_tensor})
+            # 获取特征向量（输出通常是(batch_size, feature_dim)）
+            feature_vector = outputs[0].squeeze(0).squeeze()  # 移除batch维度
+            return feature_vector
+        
         except Exception as e:
             print(f"Error processing {image_path}: {e}")
             return None
