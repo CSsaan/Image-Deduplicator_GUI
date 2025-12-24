@@ -212,6 +212,9 @@ class ImageDeduplicatorGUI(QMainWindow):
         self.next_btn = QPushButton("下一张(&F)")
         self.next_btn.clicked.connect(self.show_next_image)
         self.next_btn.setShortcut("F")
+        self.keep_btn = QPushButton("保留图片(&Insert)")
+        self.keep_btn.clicked.connect(self.keep_current_image)
+        self.keep_btn.setShortcut("Insert")
         self.delete_btn = QPushButton("删除图片(&Delete)")
         self.delete_btn.clicked.connect(self.delete_current_image)
         self.delete_btn.setShortcut("Delete")
@@ -233,14 +236,12 @@ class ImageDeduplicatorGUI(QMainWindow):
             }
         """)
         left_panel.addWidget(self.auto_dedup_btn)
-        # self.keep_btn = QPushButton("保留图片")
-        # self.keep_btn.clicked.connect(self.keep_current_image)
         
         image_controls_layout.addWidget(self.prev_btn)
         image_controls_layout.addWidget(self.next_btn)
+        image_controls_layout.addWidget(self.keep_btn)
         image_controls_layout.addWidget(self.delete_btn)
         image_controls_layout.addWidget(self.auto_dedup_btn)
-        # image_controls_layout.addWidget(self.keep_btn)
         preview_layout.addLayout(image_controls_layout)
         
 
@@ -337,6 +338,7 @@ class ImageDeduplicatorGUI(QMainWindow):
         self.groups_list.setEnabled(has_results)
         self.prev_btn.setEnabled(has_results)
         self.next_btn.setEnabled(has_results)
+        self.keep_btn.setEnabled(has_results)
         self.delete_btn.setEnabled(has_results)
         self.auto_dedup_btn.setEnabled(has_results)  # 一键去重按钮的状态控制
         # self.keep_btn.setEnabled(has_results)
@@ -426,20 +428,50 @@ class ImageDeduplicatorGUI(QMainWindow):
             
         try:
             deleted_count = 0
-            # 遍历所有组
-            for group_idx, group in enumerate(self.similar_groups):
-                # 从第二张图片开始删除（保留第一张）
+            # 从后往前遍历所有组，以避免索引问题
+            group_idx = len(self.similar_groups) - 1
+            while group_idx >= 0:
+                group = self.similar_groups[group_idx]
+                # 从后往前删除图片，只保留第一张
                 while len(group) > 1:
                     # 删除最后一张图片
                     image_path = group[-1]
-                    os.remove(image_path)
+                    try:
+                        os.remove(image_path)
+                    except FileNotFoundError:
+                        # 如果文件已被删除，跳过
+                        pass
                     group.pop()  # 从组中移除
                     deleted_count += 1
-                    
+                
+                # 如果组为空，则从列表中移除
+                if len(group) == 0:
+                    self.similar_groups.pop(group_idx)
+                    self.groups_list.takeItem(group_idx)
+                
+                group_idx -= 1
+            
+            # 更新组列表的文本，重新显示剩余组的数量信息
+            self.update_groups_list_display()
+            
             # 更新显示
-            current_row = self.groups_list.currentRow()
-            if current_row >= 0:
-                self.on_group_selected(current_row)
+            if self.groups_list.count() > 0:
+                # 如果当前还有组，更新当前选中的组
+                current_row = self.groups_list.currentRow()
+                if current_row >= 0 and current_row < len(self.similar_groups):
+                    self.on_group_selected(current_row)
+                elif self.groups_list.count() > 0:
+                    # 如果当前选中的行超出范围，选择第一组
+                    self.groups_list.setCurrentRow(0)
+                    self.on_group_selected(0)
+            else:
+                # 如果没有剩余组，则清空图片显示区域
+                self.image_stacked_widget.setCurrentIndex(0)
+                for i in range(self.image_stacked_widget.count()):
+                    widget = self.image_stacked_widget.widget(0)
+                    self.image_stacked_widget.removeWidget(widget)
+                    widget.deleteLater()
+                self.image_labels.clear()
                 
             QMessageBox.information(
                 self, 
@@ -479,26 +511,93 @@ class ImageDeduplicatorGUI(QMainWindow):
         if reply == QMessageBox.StandardButton.Yes:
             try:
                 os.remove(image_path)
-                # QMessageBox.information(self, "成功", "图片已删除")
                 # 从组中移除
                 self.similar_groups[current_group_index].pop(current_image_index)
-                # 更新显示
-                self.on_group_selected(current_group_index)
+                
+                # 检查组内图片数量，如果没有图片则移除这个组
+                if len(self.similar_groups[current_group_index]) == 0:
+                    self.similar_groups.pop(current_group_index)
+                    # 更新组列表显示
+                    self.groups_list.takeItem(current_group_index)
+                    
+                    # 更新组列表的文本，重新显示剩余组的数量信息
+                    self.update_groups_list_display()
+                    
+                    # 如果还有其他组，选择下一个或上一个组
+                    if self.groups_list.count() > 0:
+                        # 选择当前索引，如果超出范围则选择前一个
+                        new_index = min(current_group_index, self.groups_list.count() - 1)
+                        if new_index >= 0:
+                            self.groups_list.setCurrentRow(new_index)
+                            self.on_group_selected(new_index)
+                    else:
+                        # 如果没有剩余组，则清空图片显示区域
+                        self.image_stacked_widget.setCurrentIndex(0)
+                        for i in range(self.image_stacked_widget.count()):
+                            widget = self.image_stacked_widget.widget(0)
+                            self.image_stacked_widget.removeWidget(widget)
+                            widget.deleteLater()
+                        self.image_labels.clear()
+                else:
+                    # 更新显示
+                    self.on_group_selected(current_group_index)
+                    # 更新组列表的文本
+                    self.update_groups_list_display()
             except Exception as e:
                 QMessageBox.critical(self, "错误", f"删除图片失败：{str(e)}")
                 
-    # def keep_current_image(self):
-    #     """保留当前图片（实际上就是不做任何事，但给用户一个明确的操作反馈）"""
-    #     current_group_index = self.groups_list.currentRow()
-    #     if current_group_index < 0:
-    #         return
+    def keep_current_image(self):
+        """保留当前图片，将其从相似组中移除"""
+        current_group_index = self.groups_list.currentRow()
+        if current_group_index < 0:
+            return
             
-    #     current_image_index = self.image_stacked_widget.currentIndex()
-    #     if current_image_index < 0:
-    #         return
+        current_image_index = self.image_stacked_widget.currentIndex()
+        if current_image_index < 0:
+            return
+
+        # 获取图片路径
+        image_path = self.similar_groups[current_group_index][current_image_index]
+        
+        # 从相似组中移除该图片
+        self.similar_groups[current_group_index].pop(current_image_index)
+        
+        # 检查组内图片数量，如果没有图片则移除这个组
+        if len(self.similar_groups[current_group_index]) == 0:
+            self.similar_groups.pop(current_group_index)
+            # 更新组列表显示
+            self.groups_list.takeItem(current_group_index)
             
-    #     image_path = self.similar_groups[current_group_index][current_image_index]
-    #     QMessageBox.information(self, "保留", f"图片 {os.path.basename(image_path)} 已标记为保留")
+            # 更新组列表的文本，重新显示剩余组的数量信息
+            self.update_groups_list_display()
+            
+            # 如果还有其他组，选择下一个或上一个组
+            if self.groups_list.count() > 0:
+                # 选择当前索引，如果超出范围则选择前一个
+                new_index = min(current_group_index, self.groups_list.count() - 1)
+                if new_index >= 0:
+                    self.groups_list.setCurrentRow(new_index)
+                    self.on_group_selected(new_index)
+            else:
+                # 如果没有剩余组，则清空图片显示区域
+                self.image_stacked_widget.setCurrentIndex(0)
+                for i in range(self.image_stacked_widget.count()):
+                    widget = self.image_stacked_widget.widget(0)
+                    self.image_stacked_widget.removeWidget(widget)
+                    widget.deleteLater()
+                self.image_labels.clear()
+        else:
+            # 更新显示
+            self.update_groups_list_display()
+            self.on_group_selected(current_group_index)
+        
+        QMessageBox.information(self, "保留", f"图片 {os.path.basename(image_path)} 已保留")
+    
+    def update_groups_list_display(self):
+        """更新组列表的显示文本"""
+        for i in range(self.groups_list.count()):
+            if i < len(self.similar_groups):
+                self.groups_list.item(i).setText(f"第 {i+1} 组 ({len(self.similar_groups[i])} 张图片)")
 
 
 def main():

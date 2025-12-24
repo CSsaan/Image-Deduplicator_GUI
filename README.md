@@ -147,8 +147,8 @@ similar_groups = deduplicator.find_similar_groups(features, threshold=0.95)
 
 ### 打包命令
 
-```bash  --onefile
-python -m nuitka --msvc=latest --windows-disable-console --standalone --deployment --show-memory --follow-imports --show-progress --enable-plugin=pyqt6 --include-package=PyQt6.QtCore --include-package=PyQt6.QtGui --include-package=PyQt6.QtWidgets --include-package=PyQt6.sip --output-dir=out --static-libpython=no --windows-product-name="deduplicator" --windows-file-version=1.0.0 --windows-product-version=1.0.0 --windows-file-description="deduplicator" --windows-company-name="CS" --windows-icon-from-ico=./logo.ico --output-filename=Image-Deduplicator-CS-V1.0.0.exe --lto=no gui.py
+```bash  --onefile --windows-disable-console
+python -m nuitka --msvc=latest --standalone --deployment --show-memory --follow-imports --show-progress --enable-plugin=pyqt6 --include-package=PyQt6.QtCore --include-package=PyQt6.QtGui --include-package=PyQt6.QtWidgets --include-package=PyQt6.sip --output-dir=out --static-libpython=no --windows-product-name="deduplicator" --windows-file-version=1.0.0 --windows-product-version=1.0.0 --windows-file-description="deduplicator" --windows-company-name="CS" --windows-icon-from-ico=./logo.ico --output-filename=Image-Deduplicator-CS-V1.0.0.exe --lto=no gui.py
 ```
 
 注意：打包命令中的 `--windows-file-version` 和 `--windows-product-version` 应与项目版本号保持一致。
