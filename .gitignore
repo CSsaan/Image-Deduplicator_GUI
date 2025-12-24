@@ -42,3 +42,4 @@ ENV/
 test/
 out/
 temp_results/
+run_onnx/
