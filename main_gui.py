@@ -125,6 +125,7 @@ class ImageDeduplicatorGUI(QMainWindow):
         self.similar_groups = []
         self.unique_paths = []
         self.input_dir = ""
+        self.current_group = []  # 保存当前组的图片路径
         
         self.init_ui()
         
@@ -205,6 +206,12 @@ class ImageDeduplicatorGUI(QMainWindow):
         # 图片预览区域
         preview_group = QGroupBox("图片预览")
         preview_layout = QVBoxLayout()
+        
+        # 图片名称显示
+        self.image_name_label = QLabel()
+        self.image_name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.image_name_label.setStyleSheet("font-weight: bold; font-size: 14px;")
+        preview_layout.addWidget(self.image_name_label)
         
         # 图片展示区域
         self.image_stacked_widget = QStackedWidget()
@@ -363,6 +370,9 @@ class ImageDeduplicatorGUI(QMainWindow):
         if row < 0 or row >= len(self.similar_groups):
             return
             
+        # 保存当前组的路径
+        self.current_group = self.similar_groups[row]
+            
         # 清空现有的图片标签
         for i in range(self.image_stacked_widget.count()):
             widget = self.image_stacked_widget.widget(0)
@@ -383,7 +393,9 @@ class ImageDeduplicatorGUI(QMainWindow):
         # 设置第一个图片为当前显示
         if self.image_stacked_widget.count() > 0:
             self.image_stacked_widget.setCurrentIndex(0)
-            self.update_image_info(0, len(group))
+            self.update_image_info(0, len(self.current_group))
+            # 显示第一张图片的名称
+            self.update_image_name(0)
 
     def load_image_thumbnail(self, image_path, label):
         """加载图片缩略图"""
@@ -406,16 +418,26 @@ class ImageDeduplicatorGUI(QMainWindow):
         """更新图片信息显示"""
         self.image_info_label.setText(f"图片 {current_index + 1} / {total_count}")
         
+    def update_image_name(self, current_index):
+        """更新图片名称显示"""
+        if 0 <= current_index < len(self.current_group):
+            image_path = self.current_group[current_index]
+            image_name = os.path.basename(image_path)
+            self.image_name_label.setText(image_name)
+        else:
+            self.image_name_label.setText("")
+            
     def show_prev_image(self):
         """显示上一张图片"""
         current_index = self.image_stacked_widget.currentIndex()
         if current_index > 0:
             self.image_stacked_widget.setCurrentIndex(current_index - 1)
             # 更新当前组
-            current_group = self.groups_list.currentRow()
-            if current_group >= 0:
-                total = len(self.similar_groups[current_group])
+            current_group_index = self.groups_list.currentRow()
+            if current_group_index >= 0:
+                total = len(self.similar_groups[current_group_index])
                 self.update_image_info(current_index - 1, total)
+                self.update_image_name(current_index - 1)
                 
     def show_next_image(self):
         """显示下一张图片"""
@@ -424,10 +446,11 @@ class ImageDeduplicatorGUI(QMainWindow):
         if current_index < count - 1:
             self.image_stacked_widget.setCurrentIndex(current_index + 1)
             # 更新当前组
-            current_group = self.groups_list.currentRow()
-            if current_group >= 0:
-                total = len(self.similar_groups[current_group])
+            current_group_index = self.groups_list.currentRow()
+            if current_group_index >= 0:
+                total = len(self.similar_groups[current_group_index])
                 self.update_image_info(current_index + 1, total)
+                self.update_image_name(current_index + 1)
                 
     def auto_deduplicate(self):
         """一键去重功能：自动删除所有组中的重复图片，每组只保留第一张"""
@@ -475,10 +498,12 @@ class ImageDeduplicatorGUI(QMainWindow):
                 current_row = self.groups_list.currentRow()
                 if current_row >= 0 and current_row < len(self.similar_groups):
                     self.on_group_selected(current_row)
+                    self.image_name_label.setText("")  # 重置图片名称，因为当前图片可能已更改
                 elif self.groups_list.count() > 0:
                     # 如果当前选中的行超出范围，选择第一组
                     self.groups_list.setCurrentRow(0)
                     self.on_group_selected(0)
+                    self.image_name_label.setText("")  # 重置图片名称
             else:
                 # 如果没有剩余组，则清空图片显示区域
                 self.image_stacked_widget.setCurrentIndex(0)
@@ -487,6 +512,7 @@ class ImageDeduplicatorGUI(QMainWindow):
                     self.image_stacked_widget.removeWidget(widget)
                     widget.deleteLater()
                 self.image_labels.clear()
+                self.image_name_label.setText("")  # 清空图片名称显示
                 
             QMessageBox.information(
                 self, 
@@ -553,6 +579,7 @@ class ImageDeduplicatorGUI(QMainWindow):
                             self.image_stacked_widget.removeWidget(widget)
                             widget.deleteLater()
                         self.image_labels.clear()
+                        self.image_name_label.setText("")  # 清空图片名称显示
                 else:
                     # 更新显示
                     self.on_group_selected(current_group_index)
@@ -575,7 +602,7 @@ class ImageDeduplicatorGUI(QMainWindow):
         image_path = self.similar_groups[current_group_index][current_image_index]
         
         # 从相似组中移除该图片
-        self.similar_groups[current_group_index].pop(current_image_index)
+        removed_image_path = self.similar_groups[current_group_index].pop(current_image_index)
         
         # 检查组内图片数量，如果没有图片则移除这个组
         if len(self.similar_groups[current_group_index]) == 0:
@@ -601,12 +628,14 @@ class ImageDeduplicatorGUI(QMainWindow):
                     self.image_stacked_widget.removeWidget(widget)
                     widget.deleteLater()
                 self.image_labels.clear()
+                self.image_name_label.setText("")  # 清空图片名称显示
         else:
             # 更新显示
-            self.update_groups_list_display()
             self.on_group_selected(current_group_index)
+            # 更新组列表的文本
+            self.update_groups_list_display()
         
-        QMessageBox.information(self, "保留", f"图片 {os.path.basename(image_path)} 已保留")
+        QMessageBox.information(self, "保留", f"图片 {os.path.basename(removed_image_path)} 已保留")
     
     def update_groups_list_display(self):
         """更新组列表的显示文本"""
