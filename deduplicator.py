@@ -1,8 +1,6 @@
 import os
-import torch
 import numpy as np
 from PIL import Image
-from torchvision import models, transforms
 from concurrent.futures import ThreadPoolExecutor
 from tqdm import tqdm
 import pickle
@@ -15,7 +13,6 @@ class ONNXImageDeduplicator:
         初始化去重器
         :param model_name: 使用的预训练模型名称（目前仅支持 resnet50）
         :param num_threads: 多线程的线程数
-        :param gpu_id: 指定使用的 GPU ID。如果设置为 -1，则使用 CPU。
         :param use_gpu: 是否使用GPU进行推理
         :param onnx_model_path: ONNX模型路径
         """
@@ -47,13 +44,23 @@ class ONNXImageDeduplicator:
             
             # 创建ONNX运行时会话
             self.session = ort.InferenceSession(onnx_model_path, providers=providers)
-            
-            # 定义图像预处理变换
-        self.transform = transforms.Compose([
-            transforms.Resize((224, 224)),
-            transforms.ToTensor(),
-            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-        ])
+
+    def _preprocess_image(self, image):
+        """手动预处理图像"""
+        
+        image = image.resize((224, 224))
+        
+        # 转换为tensor格式 (手动实现transforms.ToTensor())
+        image_array = np.array(image, dtype=np.float32)
+        image_array = image_array.transpose((2, 0, 1))  # HWC to CHW
+        image_array = image_array / 255.0  # 归一化到[0,1]
+        
+        # 应用标准化 (手动实现Normalize)
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(-1, 1, 1)
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32).reshape(-1, 1, 1)
+        image_array = (image_array - mean) / std
+        
+        return image_array
 
     def _extract_feature(self, image_path):
         """提取单张图像的特征向量"""
@@ -61,7 +68,9 @@ class ONNXImageDeduplicator:
             # 使用ONNX模型提取特征
             image = Image.open(image_path).convert('RGB')
             # 预处理图像
-            image_tensor = self.transform(image).unsqueeze(0).numpy()  # 添加batch维度并转换为numpy
+            image_array = self._preprocess_image(image)
+            image_tensor = np.expand_dims(image_array, axis=0).astype(np.float32)  # 添加batch维度
+        
             # 获取ONNX模型的输入名称
             input_name = self.session.get_inputs()[0].name
             # 运行推理
