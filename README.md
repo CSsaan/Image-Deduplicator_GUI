@@ -4,6 +4,10 @@
 
 ---
 
+<p align="center">
+  <img src="weight/GUI.jpg" alt="GUI" width="70%">
+</p>
+
 ## ✨ 主要特性
 
 - **🚀 深度学习驱动**：使用预训练的 ResNet50 模型提取图像深层特征，比传统哈希算法（如 pHash）更能识别经过缩放、裁剪、轻微色调变化的相似图像。
